@@ -1,87 +1,94 @@
-﻿using MediatR;
+﻿using FluentValidation;
+using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using NexusCommerce.Application.Common;
+using NexusCommerce.Application.Common.Behaviors;
+using NexusCommerce.Application.Common.Exceptions;
 using NexusCommerce.Application.Common.Interfaces;
+using NexusCommerce.Application.Products.Commands;
 using NexusCommerce.Application.Products.Queries;
-using NexusCommerce.Domain.Entities;
 using NexusCommerce.Infrastructure.Persistence;
 
-Console.WriteLine("=== DAY 10: GETPRODUCTSQUERY CHẠY THẬT VÀO POSTGRESQL ===\n");
+Console.WriteLine("=== DAY 12: COMMAND + FLUENTVALIDATION + PIPELINE ===\n");
 
 var services = new ServiceCollection();
 
-// Đăng ký DbContext (scoped) với connection string dev local
+// 1. Đăng ký DbContext
 services.AddDbContext<ApplicationDbContext>(opt =>
-    opt.UseNpgsql("Host=localhost;Port=5433;Database=nexus_commerce;Username=nexus_user;Password=nexus_secret_123"));
-
-// Cho handler dùng ApplicationDbContext qua interface
-services.AddScoped<IApplicationDbContext>(sp =>
-    sp.GetRequiredService<ApplicationDbContext>());
+    opt.UseNpgsql("Host=localhost;Port=5432;Database=nexus_commerce;Username=nexus_user;Password=nexus_secret_123"));
+services.AddScoped<IApplicationDbContext>(provider =>
+    provider.GetRequiredService<ApplicationDbContext>());
 
 services.AddLogging();
 
-// Đăng ký MediatR (quét assembly Application)
+// 2. Đăng ký MediatR
 services.AddMediatR(cfg => cfg.RegisterServicesFromAssembly(typeof(PingQuery).Assembly));
+
+// 3. Đăng ký FluentValidation (tự động quét assembly tìm các class kế thừa AbstractValidator)
+services.AddValidatorsFromAssembly(typeof(CreateProductCommand).Assembly);
+
+// 4. ĐĂNG KÝ PIPELINE BEHAVIOR (Cực kỳ quan trọng!)
+// Bảo MediatR: "Mỗi khi có request, hãy chạy ValidationBehavior trước khi chạy Handler"
+services.AddTransient(typeof(IPipelineBehavior<,>), typeof(ValidationBehavior<,>));
 
 var provider = services.BuildServiceProvider();
 
-// ===== SCOPE 1: SEED DATA NẾU DB TRỐNG =====
-using (var scope = provider.CreateScope())
-{
-    var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+using var scope = provider.CreateScope();
+var sender = scope.ServiceProvider.GetRequiredService<ISender>();
 
-    if (!await db.Products.AnyAsync())
+// ===== TEST 1: DỮ LIỆU HỢP LỆ =====
+Console.WriteLine("[TEST 1] Tạo sản phẩm hợp lệ...");
+try
+{
+    var validCommand = new CreateProductCommand
     {
-        Console.WriteLine("DB trống → seed 7 sản phẩm mẫu...");
-        var products = new List<Product>();
-        for (int i = 1; i <= 7; i++)
+        Name = "Ao Thun Dep Trai",
+        Description = "Chat cotton 100%",
+        Price = 150000,
+        InitialStock = 50
+    };
+
+    var newId = await sender.Send(validCommand);
+    Console.WriteLine($"✅ Tạo thành công! Product ID: {newId}");
+}
+catch (Exception ex)
+{
+    Console.WriteLine($"❌ Lỗi không mong muốn: {ex.Message}");
+}
+
+// ===== TEST 2: DỮ LIỆU RÁC (BỊ CHẶN Ở CỔNG) =====
+Console.WriteLine("\n[TEST 2] Tạo sản phẩm RÁC (Tên rỗng, Giá âm)...");
+try
+{
+    var invalidCommand = new CreateProductCommand
+    {
+        Name = "", // Lỗi: Rỗng
+        Description = "Mo ta",
+        Price = -5000, // Lỗi: Giá âm
+        InitialStock = 10
+    };
+
+    await sender.Send(invalidCommand);
+    Console.WriteLine("❌ LỖI HỆ THỐNG: Đáng lẽ phải bị chặn bởi ValidationBehavior!");
+}
+catch (NexusCommerce.Application.Common.Exceptions.ValidationException ex)
+{
+    Console.WriteLine("✅ Chặn thành công ở ValidationBehavior! Chi tiết lỗi:");
+    foreach (var error in ex.Errors)
+    {
+        Console.WriteLine($"   - Thuộc tính [{error.Key}]:");
+        foreach (var msg in error.Value)
         {
-            products.Add(new Product($"San pham test {i}", $"Mo ta cho san pham {i}", 100000m * i));
+            Console.WriteLine($"      + {msg}");
         }
-        db.Products.AddRange(products);
-        await db.SaveChangesAsync();
-
-        foreach (var p in products)
-            db.Inventories.Add(new Inventory(p.Id, 10));
-        await db.SaveChangesAsync();
-
-        Console.WriteLine("✅ Seed xong 7 sản phẩm + inventory.");
-    }
-    else
-    {
-        Console.WriteLine("DB đã có dữ liệu → bỏ qua seed.");
     }
 }
 
-// ===== SCOPE 2: GỬI QUERY =====
-using (var scope = provider.CreateScope())
-{
-    var sender = scope.ServiceProvider.GetRequiredService<ISender>();
+// ===== TEST 3: KIỂM TRA LẠI DB (QUERY) =====
+Console.WriteLine("\n[TEST 3] Query lại danh sách để xem sản phẩm mới...");
+var list = await sender.Send(new GetProductsQuery { PageIndex = 1, PageSize = 5 });
+Console.WriteLine($"Tổng số sản phẩm hiện có: {list.TotalCount}");
+foreach (var p in list.Items) Console.WriteLine($"   - {p.Name} | {p.Price}");
 
-    // TEST 1: Trang 1, mỗi trang 3
-    var page1 = await sender.Send(new GetProductsQuery { PageIndex = 1, PageSize = 3 });
-    Console.WriteLine($"\n[Trang {page1.PageIndex}/{page1.TotalPages}] Tổng: {page1.TotalCount} | HasNext: {page1.HasNextPage}");
-    foreach (var item in page1.Items)
-        Console.WriteLine($"   - {item.Name} | {item.Price}");
-
-    // TEST 2: Trang 2
-    var page2 = await sender.Send(new GetProductsQuery { PageIndex = 2, PageSize = 3 });
-    Console.WriteLine($"\n[Trang {page2.PageIndex}/{page2.TotalPages}] Tổng: {page2.TotalCount} | HasNext: {page2.HasNextPage}");
-    foreach (var item in page2.Items)
-        Console.WriteLine($"   - {item.Name} | {item.Price}");
-
-    // TEST 3: Lọc giá >= 500000
-    var filtered = await sender.Send(new GetProductsQuery { MinPrice = 500000m, PageSize = 10 });
-    Console.WriteLine($"\n[Lọc MinPrice >= 500000] Tổng thỏa: {filtered.TotalCount}");
-    foreach (var item in filtered.Items)
-        Console.WriteLine($"   - {item.Name} | {item.Price}");
-
-    // TEST 4: Tìm kiếm theo từ khóa
-    var searched = await sender.Send(new GetProductsQuery { SearchTerm = "test 5", PageSize = 10 });
-    Console.WriteLine($"\n[Tìm 'test 5'] Tổng thỏa: {searched.TotalCount}");
-    foreach (var item in searched.Items)
-        Console.WriteLine($"   - {item.Name} | {item.Price}");
-}
-
-Console.WriteLine("\n=== HOÀN TẤT DAY 10 ===");
+Console.WriteLine("\n=== HOÀN TẤT DAY 12 ===");
