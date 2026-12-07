@@ -14,7 +14,7 @@ namespace NexusCommerce.Application.Common.Interfaces
         DbSet<Product> Products { get; }
         DbSet<Inventory> Inventories { get; }
         DbSet<Order> Orders { get; }
-        DbSet<OrderItems> OrderItems { get; }
+        DbSet<OrderItem> OrderItems { get; }
         Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
     }
 }

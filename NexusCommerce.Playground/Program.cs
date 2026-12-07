@@ -2,7 +2,6 @@
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using NexusCommerce.Application.Common;
 using NexusCommerce.Application.Common.Behaviors;
 using NexusCommerce.Application.Common.Exceptions;
 using NexusCommerce.Application.Common.Interfaces;
@@ -16,14 +15,14 @@ var services = new ServiceCollection();
 
 // 1. Đăng ký DbContext
 services.AddDbContext<ApplicationDbContext>(opt =>
-    opt.UseNpgsql("Host=localhost;Port=5432;Database=nexus_commerce;Username=nexus_user;Password=nexus_secret_123"));
+    opt.UseNpgsql("Host=localhost;Port=5433;Database=nexus_commerce;Username=nexus_user;Password=nexus_secret_123"));
 services.AddScoped<IApplicationDbContext>(provider =>
     provider.GetRequiredService<ApplicationDbContext>());
 
 services.AddLogging();
 
 // 2. Đăng ký MediatR
-services.AddMediatR(cfg => cfg.RegisterServicesFromAssembly(typeof(PingQuery).Assembly));
+services.AddMediatR(cfg => cfg.RegisterServicesFromAssembly(typeof(CreateProductCommand).Assembly));
 
 // 3. Đăng ký FluentValidation (tự động quét assembly tìm các class kế thừa AbstractValidator)
 services.AddValidatorsFromAssembly(typeof(CreateProductCommand).Assembly);

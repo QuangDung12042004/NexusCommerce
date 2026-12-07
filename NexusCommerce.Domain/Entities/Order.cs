@@ -51,9 +51,9 @@ public class Order
     public DateTime? UpdatedAt { get; private set; }
 
     /// <summary>
-    /// RowVersion cho optimistic concurrency.
+    /// RowVersion cho optimistic concurrency (map tới PostgreSQL xmin).
     /// </summary>
-    public byte[] RowVersion { get; set; } = null!;
+    public uint RowVersion { get; private set; }
 
 
     // ===== COLLECTION: ENCAPSULATED =====
@@ -61,12 +61,12 @@ public class Order
     /// <summary>
     /// List THẬT — giấu kín, chỉ mình Order được sửa.
     /// </summary>
-    private readonly List<OrderItems> _items = new();
+    private readonly List<OrderItem> _items = new();
 
     /// <summary>
     /// View CHỈ ĐỌC cho bên ngoài. Không thể Add/Remove/Clear.
     /// </summary>
-    public IReadOnlyCollection<OrderItems> Items => _items.AsReadOnly();
+    public IReadOnlyCollection<OrderItem> Items => _items.AsReadOnly();
 
 
     // ===== CONSTRUCTORS =====
@@ -108,15 +108,19 @@ public class Order
     /// </summary>
     public void AddItem(Guid productId, string productName, decimal unitPrice, int quantity)
     {
-        // Chỉ được thêm item khi đơn chưa bị hủy/giao
-        if (Status == OrderStatus.Canceled)
-            throw new DomainException("Không thể thêm item vào đơn đã hủy.");
+        if (Status != OrderStatus.Pending)
+            throw new DomainException($"Chỉ có thể thêm sản phẩm khi đơn ở trạng thái Pending. Trạng thái hiện tại: {Status}.");
 
-        if (Status == OrderStatus.Shipper || Status == OrderStatus.Delivered)
-            throw new DomainException("Không thể sửa đơn đã giao.");
+        var existingItem = _items.FirstOrDefault(i => i.ProductId == productId);
+        if (existingItem is not null)
+        {
+            existingItem.IncreaseQuantity(quantity);
+        }
+        else
+        {
+            _items.Add(new OrderItem(productId, productName, unitPrice, quantity));
+        }
 
-        var newItem = new OrderItems(productId, productName, unitPrice, quantity);
-        _items.Add(newItem);
         RecalculateTotal();  // Luôn tính lại tổng sau khi thay đổi items
     }
 
@@ -128,6 +132,9 @@ public class Order
     /// </summary>
     public void ApplyDiscount(decimal amount)
     {
+        if (Status != OrderStatus.Pending)
+            throw new DomainException($"Chỉ có thể áp dụng giảm giá khi đơn ở trạng thái Pending. Trạng thái hiện tại: {Status}.");
+
         if (amount < 0)
             throw new DomainException("Số tiền giảm giá không được âm.");
 
@@ -143,6 +150,9 @@ public class Order
     /// </summary>
     public void SetShippingFee(decimal fee)
     {
+        if (Status != OrderStatus.Pending)
+            throw new DomainException($"Chỉ có thể cập nhật phí vận chuyển khi đơn ở trạng thái Pending. Trạng thái hiện tại: {Status}.");
+
         if (fee < 0)
             throw new DomainException("Phí vận chuyển không được âm.");
 
@@ -173,7 +183,7 @@ public class Order
         if (Status != OrderStatus.Paid)
             throw new DomainException($"Chỉ đơn đã thanh toán mới được giao. Trạng thái hiện tại: {Status}.");
 
-        Status = OrderStatus.Shipper;
+        Status = OrderStatus.Shipped;
         UpdatedAt = DateTime.UtcNow;
     }
 
@@ -182,7 +192,7 @@ public class Order
     /// </summary>
     public void Deliver()
     {
-        if (Status != OrderStatus.Shipper)
+        if (Status != OrderStatus.Shipped)
             throw new DomainException($"Chỉ đơn đang giao mới được xác nhận hoàn tất. Trạng thái hiện tại: {Status}.");
 
         Status = OrderStatus.Delivered;
@@ -190,11 +200,14 @@ public class Order
     }
 
     /// <summary>
-    /// Hủy đơn. Chỉ được hủy khi chưa giao.
+    /// Hủy đơn. Chỉ được hủy khi chưa giao và chưa hủy trước đó.
     /// </summary>
     public void Cancel()
     {
-        if (Status == OrderStatus.Shipper || Status == OrderStatus.Delivered)
+        if (Status == OrderStatus.Canceled)
+            throw new DomainException("Đơn hàng đã bị hủy trước đó.");
+
+        if (Status == OrderStatus.Shipped || Status == OrderStatus.Delivered)
             throw new DomainException("Không thể hủy đơn đã giao.");
 
         Status = OrderStatus.Canceled;

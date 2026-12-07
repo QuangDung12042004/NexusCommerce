@@ -10,20 +10,17 @@ public class InventoryConfiguration : IEntityTypeConfiguration<Inventory>
     {
         builder.ToTable("Inventories");
 
-        builder.HasKey(i => i.id);
+        builder.HasKey(i => i.Id);
 
-        // ===== CONCURRENCY TOKEN =====
-        // Inventory là nơi xảy ra tranh chấp nhiều nhất (2 người cùng mua),
-        // nên RowVersion ở đây CỰC KỲ quan trọng.
+        // ===== CONCURRENCY TOKEN (PostgreSQL xmin) =====
         builder.Property(i => i.RowVersion)
-            .IsConcurrencyToken();
+            .IsRowVersion();
+
+        // ===== GLOBAL QUERY FILTER (khớp soft-delete của Product) =====
+        builder.HasQueryFilter(i => !i.Product.IsDeleted);
 
         // ===== INDEX =====
-        // Unique index trên ProductId → mỗi sản phẩm chỉ có 1 dòng inventory.
         builder.HasIndex(i => i.ProductId)
             .IsUnique();
-
-        // Quan hệ ngược về Product đã được cấu hình bên ProductConfiguration,
-        // nên ở đây không cần lặp lại (tránh conflict).
     }
 }

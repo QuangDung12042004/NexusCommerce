@@ -3,7 +3,6 @@ using Microsoft.EntityFrameworkCore;
 using NexusCommerce.Application.Common.Exceptions;
 using NexusCommerce.Application.Common.Interfaces;
 using NexusCommerce.Domain.Entities;
-using NexusCommerce.Domain.Exceptions;
 
 namespace NexusCommerce.Application.Orders.Commands;
 
@@ -29,7 +28,7 @@ public class CreateOrderCommandHandler : IRequestHandler<CreateOrderCommand, Gui
             .ToDictionaryAsync(p => p.Id, cancellationToken);
 
         // 2. TẠO ORDER (Aggregate Root)
-        var order = new Order(request.CustomerName, request.shippingAddress, request.Note);
+        var order = new Order(request.CustomerName, request.ShippingAddress, request.Note);
 
         // 3. XỬ LÝ TỪNG MÓN HÀNG (Fail-Fast & Snapshot)
         // Group by ProductId đề phòng client gửi trùng 1 sản phẩm nhiều lần trong giỏ
@@ -45,14 +44,8 @@ public class CreateOrderCommandHandler : IRequestHandler<CreateOrderCommand, Gui
                 throw new NotFoundException(nameof(Product), item.ProductId);
             }
 
-            if (product.Inventory is null)
-            {
-                throw new DomainException($"Sản phẩm '{product.Name}' chưa được khởi tạo tồn kho.");
-            }
-
-            // A. TRỪ KHO (Domain Rule): Nếu hết hàng, method này tự ném DomainException.
-            // Lỗi xảy ra trong RAM, chưa đụng tới DB -> Fail-fast!
-            product.Inventory.DecreasesStock(item.TotalQuantity);
+            // A. TRỪ KHO (Domain Rule): kiểm tra IsDeleted, IsActive, Inventory null và tồn kho.
+            product.DecreaseStock(item.TotalQuantity);
 
             // B. THÊM VÀO ĐƠN (Snapshot Pattern):
             // Lưu lại Tên và Giá TẠI THỜI ĐIỂM NÀY vào OrderItem.
@@ -60,9 +53,6 @@ public class CreateOrderCommandHandler : IRequestHandler<CreateOrderCommand, Gui
         }
 
         // 4. LƯU XUỐNG DB (Implicit Transaction)
-        // EF Core tự động mở Transaction. 
-        // Nó sẽ UPDATE Inventory (do DecreaseStock thay đổi) và INSERT Order + OrderItems.
-        // Nếu có bất kỳ lỗi DB nào (VD: Concurrency Conflict), toàn bộ sẽ ROLLBACK.
         _db.Orders.Add(order);
         await _db.SaveChangesAsync(cancellationToken);
 

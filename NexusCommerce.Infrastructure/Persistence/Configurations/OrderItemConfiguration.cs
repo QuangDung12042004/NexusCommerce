@@ -4,13 +4,14 @@ using NexusCommerce.Domain.Entities;
 
 namespace NexusCommerce.Infrastructure.Persistence.Configurations;
 
-public class OrderItemConfiguration : IEntityTypeConfiguration<OrderItems>
+public class OrderItemConfiguration : IEntityTypeConfiguration<OrderItem>
 {
-    public void Configure(EntityTypeBuilder<OrderItems> builder)
+    public void Configure(EntityTypeBuilder<OrderItem> builder)
     {
         builder.ToTable("OrderItems");
 
         builder.HasKey(oi => oi.Id);
+        builder.Property(oi => oi.Id).ValueGeneratedNever();
 
         // ===== PROPERTIES =====
         // SNAPSHOT: lưu tên và giá tại thời điểm mua.
@@ -25,7 +26,6 @@ public class OrderItemConfiguration : IEntityTypeConfiguration<OrderItems>
             .HasColumnType("decimal(18,2)");
 
         // ===== INDEX =====
-        // Index trên ProductId → thống kê "sản phẩm này đã bán bao nhiêu lần".
-        builder.HasIndex(oi => oi.ProductID);
+        builder.HasIndex(oi => oi.ProductId);
     }
 }

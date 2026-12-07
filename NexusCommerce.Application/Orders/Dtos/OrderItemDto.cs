@@ -10,11 +10,11 @@ namespace NexusCommerce.Application.Orders.Dtos
         public int Quantity { get; init; }
         public decimal LineTotal { get; init; }
 
-        public static OrderItemDto FromEntity(Domain.Entities.OrderItems orderItem)
+        public static OrderItemDto FromEntity(Domain.Entities.OrderItem orderItem)
         {
             return new OrderItemDto
             {
-                ProductId = orderItem.ProductID,
+                ProductId = orderItem.ProductId,
                 ProductName = orderItem.ProductName,
                 UnitPrice = orderItem.UnitPrice,
                 Quantity = orderItem.Quantity,

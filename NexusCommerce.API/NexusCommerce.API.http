@@ -1,6 +1,35 @@
 @NexusCommerce.API_HostAddress = http://localhost:5293
 
-GET {{NexusCommerce.API_HostAddress}}/weatherforecast/
+GET {{NexusCommerce.API_HostAddress}}/api/products?pageIndex=1&pageSize=10
 Accept: application/json
+
+###
+
+POST {{NexusCommerce.API_HostAddress}}/api/products
+Content-Type: application/json
+
+{
+  "name": "Ao Thun Cotton",
+  "description": "Chat lieu cotton 100%",
+  "price": 150000,
+  "initialStock": 50
+}
+
+###
+
+POST {{NexusCommerce.API_HostAddress}}/api/orders
+Content-Type: application/json
+
+{
+  "customerName": "Nguyen Van A",
+  "shippingAddress": "123 Le Loi, Q1, TP.HCM",
+  "note": "Giao gio hanh chinh",
+  "items": [
+    {
+      "productId": "00000000-0000-0000-0000-000000000000",
+      "quantity": 1
+    }
+  ]
+}
 
 ###

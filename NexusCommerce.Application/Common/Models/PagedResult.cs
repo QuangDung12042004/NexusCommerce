@@ -17,6 +17,11 @@ namespace NexusCommerce.Application.Common.Models
         public bool HasNextPage => PageIndex < TotalPages;
         public PagedResult(IReadOnlyList<T> items, int pageIndex, int pageSize, int totalCount)
         {
+            if (pageIndex < 1)
+                throw new ArgumentOutOfRangeException(nameof(pageIndex), "PageIndex phải lớn hơn hoặc bằng 1.");
+            if (pageSize < 1)
+                throw new ArgumentOutOfRangeException(nameof(pageSize), "PageSize phải lớn hơn hoặc bằng 1.");
+
             Items = items;
             PageIndex = pageIndex;
             PageSize = pageSize;

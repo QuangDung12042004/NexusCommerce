@@ -10,9 +10,12 @@ public class CreateOrderCommandValidator : AbstractValidator<CreateOrderCommand>
             .NotEmpty().WithMessage("Tên khách hàng là bắt buộc.")
             .MaximumLength(200);
 
-        RuleFor(v => v.shippingAddress)
+        RuleFor(v => v.ShippingAddress)
             .NotEmpty().WithMessage("Địa chỉ giao hàng là bắt buộc.")
             .MaximumLength(500);
+
+        RuleFor(v => v.Note)
+            .MaximumLength(1000).WithMessage("Ghi chú không được vượt quá 1000 ký tự.");
 
         // Validate cho List: Phải có ít nhất 1 món hàng
         RuleFor(v => v.Items)

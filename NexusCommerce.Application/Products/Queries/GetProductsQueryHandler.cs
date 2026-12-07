@@ -23,8 +23,8 @@ namespace NexusCommerce.Application.Products.Queries
             IQueryable<Domain.Entities.Product> query = _db.Products.AsNoTracking();
             if (!string.IsNullOrWhiteSpace(request.SearchTerm))
             {
-                var term = request.SearchTerm.Trim();
-                query = query.Where(p => p.Name.Contains(term) || p.Description.Contains(term));
+                var term = request.SearchTerm.Trim().ToLower();
+                query = query.Where(p => p.Name.ToLower().Contains(term) || p.Description.ToLower().Contains(term));
             }
             if (request.MinPrice.HasValue)
             {

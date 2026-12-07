@@ -1,4 +1,4 @@
-﻿name: CI
+name: CI
 
 # KHI NÀO chạy: mỗi lần push hoặc mở PR vào nhánh main
 on:
@@ -30,6 +30,6 @@ jobs:
       - name: Build
         run: dotnet build --no-restore --configuration Release
 
-      # 5. (Tuần 4 sẽ bật) Chạy unit tests
-      # - name: Test
-      #   run: dotnet test --no-build --configuration Release
+      # 5. Chạy unit tests
+      - name: Test
+        run: dotnet test --no-build --configuration Release

@@ -48,9 +48,9 @@ public class OrderConfiguration : IEntityTypeConfiguration<Order>
             .HasConversion<string>()
             .HasMaxLength(20);
 
-        // ===== CONCURRENCY TOKEN =====
+        // ===== CONCURRENCY TOKEN (PostgreSQL xmin) =====
         builder.Property(o => o.RowVersion)
-            .IsConcurrencyToken();
+            .IsRowVersion();
 
         // ===== INDEXES =====
         // Unique index trên OrderCode → tra cứu đơn nhanh, không trùng mã.
@@ -61,11 +61,13 @@ public class OrderConfiguration : IEntityTypeConfiguration<Order>
         builder.HasIndex(o => new { o.Status, o.CreatedAt });
 
         // ===== RELATIONSHIP: Order - OrderItem (1-n) =====
-        // Một Order có nhiều OrderItem.
-        // _items là private field, EF cần cấu hình qua navigation.
         builder.HasMany(o => o.Items)
             .WithOne()
             .HasForeignKey("OrderId")
+            .IsRequired()
             .OnDelete(DeleteBehavior.Cascade);
+
+        builder.Navigation(o => o.Items)
+            .UsePropertyAccessMode(PropertyAccessMode.Field);
     }
 }
